@@ -1,0 +1,92 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Espace admin · Santé & sport</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2ef;color:#172720;font:16px/1.5 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:28px 20px}a{color:#194b38}header{padding:30px;background:#143c31;color:white;border-radius:20px;margin:18px 0}h1{margin:0;font-size:clamp(1.8rem,5vw,3rem);letter-spacing:-.04em}h2{overflow-wrap:anywhere}section,aside{background:white;padding:22px;border-radius:16px;border:1px solid #d9e4dc}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:start}input,button{width:100%;font:inherit;padding:9px 12px;border:1px solid #aabfb0;border-radius:9px;background:white;color:inherit}input{margin:6px 0 12px}button{text-align:left;cursor:pointer;margin-bottom:5px;overflow-wrap:anywhere}button[aria-current=true],button:hover{background:#e2f3d9}button small{display:block;color:#486052}dt{font-weight:700}dd{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}h3{border-bottom:1px solid #d9e4dc;padding-bottom:8px}@media(max-width:680px){.layout{grid-template-columns:1fr}}
+[hidden]{display:none!important}</style>
+<main><a href="./">Retour au questionnaire</a><header><h1>Questionnaires reçus</h1></header><section><form id="signin"><label for="email">E-mail administrateur</label><input id="email" type="email" autocomplete="username" required><label for="password">Mot de passe</label><input id="password" type="password" autocomplete="current-password" required><button>Se connecter</button><p id="login-status" role="status"></p></form><button id="logout" hidden>Se déconnecter</button></section><div class="layout" hidden><aside><label for="search">Rechercher un étudiant</label><input id="search" type="search"><p id="status" role="status"></p><div id="students"></div><button id="more" hidden>Charger plus</button></aside><section id="detail" aria-live="polite">Sélectionnez un étudiant pour consulter son questionnaire.</section></div></main>
+<script>
+const api = 'https://zujgilzcdkcpltbfqyzy.supabase.co';
+const publicKey = 'sb_publishable_xSIqVZIKXJuSlSSB-R8-Bw_nyIzjVSR';
+
+const students=document.querySelector('#students'), search=document.querySelector('#search'), status=document.querySelector('#status'), detail=document.querySelector('#detail'), more=document.querySelector('#more');
+const date=value=>new Date(value).toLocaleString('fr-FR');
+let rows=[], cursor='', selected='', listRequest=0, detailRequest=0;
+function add(parent,tag,value){const element=document.createElement(tag);element.textContent=value;parent.append(element);return element;}
+let token='';
+const signin=document.querySelector('#signin'), loginStatus=document.querySelector('#login-status');
+const logout=document.querySelector('#logout'), layout=document.querySelector('.layout');
+function closeSession(){
+ token=''; rows=[]; cursor=''; selected=''; listRequest++; detailRequest++;
+ students.replaceChildren(); detail.textContent='Sélectionnez un étudiant pour consulter son questionnaire.';
+ layout.hidden=true; logout.hidden=true; signin.hidden=false;
+}
+logout.onclick=closeSession;
+signin.onsubmit=async event=>{
+ event.preventDefault();
+ const button=signin.querySelector('button');
+ const password=document.querySelector('#password');
+ button.disabled=true;
+ loginStatus.textContent='Connexion…';
+ try{
+   const response=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:publicKey,'Content-Type':'application/json'},body:JSON.stringify({email:document.querySelector('#email').value,password:password.value})});
+   if(!response.ok) throw new Error();
+   token=(await response.json()).access_token;
+   signin.hidden=true; logout.hidden=false; layout.hidden=false;
+   loginStatus.textContent='';
+   await load();
+ }catch{loginStatus.textContent='Connexion refusée. Vérifiez vos identifiants.';}
+ finally{password.value='';button.disabled=false;}
+};
+async function get(params){
+ const response=await fetch(api+'/rest/v1/questionnaires?'+new URLSearchParams(params),{headers:{apikey:publicKey,Authorization:'Bearer '+token},cache:'no-store'});
+ if(response.status===401){closeSession();loginStatus.textContent='Reconnectez-vous.';}
+ if(!response.ok) throw new Error();
+ return response.json();
+}
+function render(){
+ students.replaceChildren();
+ status.textContent=rows.length?rows.length+' réponse(s) affichée(s)':'Aucun questionnaire.';
+ for(const row of rows){
+   const button=add(students,'button',row.name);
+   button.setAttribute('aria-current',String(selected===row.id));
+   add(button,'small',date(row.submitted_at));
+   button.onclick=()=>open(row.id);
+ }
+ more.hidden=!cursor;
+}
+async function load(append=false){
+ const version=++listRequest;
+ more.disabled=true;
+ try{
+   const params={select:'id,name,submitted_at',order:'submitted_at.desc,id.desc',limit:'31',offset:String(append?rows.length:0)};
+   const term=search.value.trim();
+   if(term) params.name='ilike.*'+term.replace(/[\\%_*]/g,'')+'*';
+   const result=await get(params);
+   if(version!==listRequest) return;
+   rows=append?rows.concat(result.slice(0,30)):result.slice(0,30);
+   cursor=result.length>30;
+   render();
+ }catch{if(version===listRequest) status.textContent='Impossible de charger les questionnaires.';}
+ finally{if(version===listRequest) more.disabled=false;}
+}
+async function open(id){
+ const version=++detailRequest;
+ selected=id;
+ render();
+ detail.textContent='Chargement…';
+ try{
+   const [row]=await get({id:'eq.'+id,select:'name,submitted_at,answers'});
+   if(!row) throw new Error();
+   if(version!==detailRequest) return;
+   detail.replaceChildren();
+   add(detail,'h2',row.name);
+   add(detail,'p','Reçu le '+date(row.submitted_at));
+   for(const group of row.answers){
+     add(detail,'h3',group.section);
+     const list=add(detail,'dl','');
+     for(const [label,value] of group.items){add(list,'dt',label);add(list,'dd',value);}
+   }
+ }catch{if(version===detailRequest) detail.textContent='Impossible de charger le questionnaire.';}
+}
+search.oninput=()=>load();
+more.onclick=()=>load(true);
+</script></html>

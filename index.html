@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amine I2S · Questionnaire santé & sport</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2ef;color:#172720;font:16px/1.5 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:32px 24px 60px}.brand{display:flex;align-items:center;gap:12px;font-weight:750}.mark{background:#143c31;color:#d6f98a;border-radius:10px;padding:5px 11px;font-size:23px}header{margin:24px 0;background:radial-gradient(ellipse at 98% 0%,#32674e,transparent 65%),#143c31;color:white;border-radius:24px;padding:34px 38px}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.05;letter-spacing:-.055em;margin:0 0 14px}header p{margin:0;color:#e0eee5} .layout{display:grid;grid-template-columns:235px 1fr;gap:24px;align-items:start}aside,article{background:white;border:1px solid #d9e4dc;border-radius:20px;padding:24px}article{padding:32px}aside p{margin:0 0 10px;font-weight:750}progress{width:100%;accent-color:#287052;height:12px}nav{display:grid;gap:6px;margin-top:14px}button{cursor:pointer;font:inherit;font-weight:680;border-radius:10px;padding:10px 15px;border:1px solid #ccd9cf;background:white;color:#18362a}button:hover{background:#edf5ee}nav button{text-align:left;border-color:transparent;font-size:.92rem}nav button[aria-current=step]{background:#e4f2df;color:#174832}h2{font-size:1.85rem;line-height:1.15;margin:3px 0 10px;letter-spacing:-.035em}.intro,.privacy{color:#516359}.privacy{font-size:.9rem;margin:18px 0 0}label.field,fieldset{display:block;margin:20px 0}legend,label.field{font-weight:650}fieldset{border:0;padding:0}input:not([type=radio],[type=checkbox]),textarea{display:block;width:100%;font:inherit;border:1px solid #b9cbbf;background:#f8faf8;border-radius:10px;padding:11px;margin-top:7px;color:inherit}textarea{min-height:82px;resize:vertical}.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.choices label{display:flex;align-items:center;gap:7px;border:1px solid #cbd9ce;border-radius:9px;padding:8px 11px}.choices label:has(input:checked){background:#e2f3d9;border-color:#548766}input{accent-color:#246447}.actions{display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #e0e8e1;padding-top:20px;margin-top:24px}.primary{background:#174735;color:white;border-color:#174735}.primary:hover{background:#28644e}.actions .primary{margin-left:auto}.injury{padding:16px;border:1px solid #dbe5dc;border-radius:12px;margin:12px 0}.injury h3{margin:0}.answers div{border-bottom:1px solid #e0e8e1;padding:8px 0}.answers dd{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}.answers dt{font-weight:700}[hidden]{display:none!important}@media(max-width:680px){main{padding:18px 12px}.layout{grid-template-columns:1fr;gap:12px}header,article,aside{padding:20px}nav{display:flex;overflow:auto}nav button{white-space:nowrap}}@media print{aside,.actions,.privacy,.brand,header p,#send,#send-status,section fieldset{display:none!important}.layout{display:block}main{padding:0}header,article{border:0;background:white;color:black;padding:0}.answers div{break-inside:avoid}}
+</style>
+<main><div class="brand"><span class="mark" aria-hidden="true">♥</span> Amine I2S <a style="margin-left:auto;color:#174735;font-size:.9rem" href="./admin.html">Espace admin</a></div>
+<header><h1>Questionnaire de santé<br>et d’antécédents sportifs</h1><p>Décrivez votre pratique et les éléments utiles pour adapter votre séance.</p></header>
+<div class="layout"><aside><p id="progress-label"></p><progress aria-labelledby="progress-label" max="6"></progress><nav aria-label="Étapes du questionnaire"></nav><p class="privacy" style="font-weight:400">Si vous envoyez le questionnaire, le responsable pourra consulter vos réponses de santé dans son espace privé.</p></aside>
+<article><form autocomplete="off"><div id="pages"></div><div class="actions"><button type="button" id="prev">Précédent</button><button type="button" id="print" hidden>Imprimer / PDF</button><button type="submit" class="primary" id="next">Continuer</button></div></form></article></div></main>
+<script>
+const api = 'https://zujgilzcdkcpltbfqyzy.supabase.co';
+const publicKey = 'sb_publishable_xSIqVZIKXJuSlSSB-R8-Bw_nyIzjVSR';
+
+const titles=['Profil','Activité physique','État de santé','Blessures','Ressenti à l’effort','Récapitulatif'];
+const descriptions=['Indiquez votre nom ou un code participant pour envoyer le questionnaire. Les autres réponses sont facultatives.','Décrivez vos habitudes sportives actuelles.','Indiquez les informations utiles pour la séance.','Pensez aux blessures survenues pendant le sport ou dans la vie quotidienne.','Indiquez les symptômes ressentis pendant ou juste après un effort.','Relisez les réponses renseignées avant de les imprimer ou de les enregistrer.'];
+const field=(name,label,type='text')=>`<label class="field">${label}<input name="${name}" type="${type}" ${type==='number'?'min="0" step="1"':''} data-label="${label}"></label>`;
+const note=(name,label)=>`<label class="field">${label}<textarea name="${name}" data-label="${label}"></textarea></label>`;
+const choice=(name,label,options=['Oui','Non'],type='radio')=>`<fieldset><legend>${label}</legend><div class="choices">${options.map(value=>`<label><input name="${name}" type="${type}" value="${value}" data-label="${label}">${value}</label>`).join('')}</div></fieldset>`;
+const conditional=(name,html)=>`<div data-condition="${name}" hidden>${html}</div>`;
+const yes=(name,label,detail,options)=>choice(name,label,options)+conditional(name,note(name+'-detail',detail));
+const pages=[
+field('identity','Nom et prénom ou code du participant')+field('age','Âge (ans)','number')+field('date','Date de remplissage','date'),
+choice('sport','Pratiquez-vous actuellement une activité physique ou sportive ?')+conditional('sport',field('activity','Activité(s) pratiquée(s)')+field('frequency','Nombre de séances par semaine','number')+field('duration','Durée moyenne d’une séance (min)','number'))+yes('restart','Avez-vous récemment repris le sport après un arrêt ?','Depuis quand et pour quelle raison aviez-vous arrêté ?'),
+choice('health','Comment évaluez-vous votre état de santé actuel ?',['Très bon','Bon','Moyen','Mauvais'])+yes('diagnosis','Avez-vous une maladie diagnostiquée ou un problème de santé qui peut influencer votre pratique ?','Quel problème souhaitez-vous signaler ?',['Oui','Non','Je ne sais pas'])+yes('treatment','Prenez-vous un traitement utile à signaler pour la séance ?','Précisez les informations utiles sur le traitement.')+yes('allergy','Avez-vous une allergie utile à signaler pour la séance ?','Précisez les informations utiles sur l’allergie.')+yes('surgery','Avez-vous subi une opération ou été hospitalisé au cours des 12 derniers mois ?','Quand ? Certains mouvements ou efforts restent-ils limités ?')+yes('restriction','Un professionnel de santé vous a-t-il conseillé d’éviter ou d’adapter certains efforts ?','Quels exercices ou efforts sont concernés ?'),
+choice('injured','Vous êtes-vous blessé au cours des 12 derniers mois ?')+conditional('injured','<div id="injuries"></div><button type="button" id="add">Ajouter une blessure</button>')+yes('pain','Avez-vous actuellement une douleur ou une gêne qui limite vos mouvements ou vos efforts ?','Où se situe la gêne et pendant quels mouvements apparaît-elle ?'),
+choice('symptoms','Quels symptômes avez-vous ressentis pendant ou juste après l’effort au cours des 12 derniers mois ?', ['Douleur ou gêne dans la poitrine','Essoufflement inhabituel','Vertiges ou malaise','Perte de connaissance','Palpitations inhabituelles','Aucun de ces symptômes'],'checkbox')+conditional('symptoms',note('symptom-context','Quand et pendant quelle activité ?'))+note('other','Autre information utile pour adapter la séance'),
+'<div id="summary"></div><fieldset><label><input type="checkbox" id="consent"> J’accepte de transmettre mes réponses, y compris mes informations de santé, au responsable du questionnaire.</label></fieldset><p role="status" id="send-status"></p><button type="button" class="primary" id="send">Envoyer mes réponses</button>'
+];
+const form=document.querySelector('form');
+const nav=document.querySelector('nav');
+document.querySelector('#pages').innerHTML=pages.map((content,i)=>`<section hidden><h2 tabindex="-1">${titles[i]}</h2><p class="intro">${descriptions[i]}</p>${content}</section>`).join('');
+const sections=[...document.querySelectorAll('section')];
+nav.innerHTML=titles.map((title,i)=>`<button type="button" data-step="${i}">${title}</button>`).join('');
+let step=0;
+const injuries=document.querySelector('#injuries');
+let injuryCount=0;
+function addInjury(){
+ const id=++injuryCount;
+ const entry=document.createElement('div');
+ entry.className='injury';
+ entry.innerHTML=`<h3>Blessure ${id}</h3>`+['Date approximative','Partie du corps et côté','Type de blessure','Circonstances','Durée d’arrêt ou de réduction','Douleur ou gêne actuelle'].map((label,i)=>field(`injury-${id}-${i}`,label)).join('')+`<button type="button" aria-label="Retirer la blessure ${id}">Retirer</button>`;
+ entry.querySelector('button').onclick=()=>entry.remove();
+ injuries.append(entry);
+ return entry.querySelector('input');
+}
+addInjury();
+document.querySelector('#add').onclick=()=>addInjury().focus();
+function updateConditions(){
+ for(const block of document.querySelectorAll('[data-condition]')){
+ const name=block.dataset.condition;
+ const selected=form.querySelectorAll(`input[name="${name}"]:checked`);
+ block.hidden=![...selected].some(input=>name==='symptoms'?input.value!=='Aucun de ces symptômes':input.value==='Oui');
+ for(const input of block.querySelectorAll('input,textarea')) input.disabled=block.hidden;
+ }
+}
+form.addEventListener('change',event=>{
+ if(event.target.name==='symptoms'&&event.target.checked){
+ const all=[...form.querySelectorAll('[name=symptoms]')];
+ const none=all.at(-1);
+ if(event.target===none) all.slice(0,-1).forEach(input=>input.checked=false);
+ else none.checked=false;
+ }
+ updateConditions();
+});
+function summary(){
+ const values=new FormData(form);
+ const result=document.querySelector('#summary');
+ result.replaceChildren();
+ for(const [i,section] of sections.slice(0,-1).entries()){
+ const list=document.createElement('dl');
+ list.className='answers';
+ const used=new Set();
+ for(const input of section.querySelectorAll('[data-label]')){
+ if(used.has(input.name)) continue;
+ used.add(input.name);
+ const answer=values.getAll(input.name).map(value=>value.trim()).filter(Boolean).join(' · ');
+ if(!answer) continue;
+ const row=document.createElement('div');
+ const label=document.createElement('dt');
+ const value=document.createElement('dd');
+ const injury=input.name.match(/^injury-(\d+)-/);
+ label.textContent=(injury?`Blessure ${injury[1]} — `:'')+input.dataset.label;
+ value.textContent=answer;
+ row.append(label,value);
+ list.append(row);
+ }
+ if(list.children.length){
+ const title=document.createElement('h3');
+ title.textContent=titles[i];
+ result.append(title,list);
+ }
+ }
+ if(!result.children.length) result.textContent='Aucune réponse renseignée.';
+}
+const prev=document.querySelector('#prev'), next=document.querySelector('#next'), print=document.querySelector('#print');
+function show(index,focus=true){
+ if(index>step&&!form.reportValidity()) return;
+ step=index;
+ updateConditions();
+ sections.forEach((section,i)=>section.hidden=i!==step);
+ [...nav.children].forEach((button,i)=>i===step?button.setAttribute('aria-current','step'):button.removeAttribute('aria-current'));
+ document.querySelector('#progress-label').textContent=`Étape ${step+1} sur ${sections.length}`;
+ document.querySelector('progress').value=step+1;
+ prev.hidden=step===0;
+ next.hidden=step===5;
+ next.textContent=step===4?'Voir le récapitulatif':'Continuer';
+ print.hidden=step!==5;
+ if(step===5) summary();
+ if(focus){sections[step].querySelector('h2').focus({preventScroll:true});window.scrollTo(0,0);}
+}
+form.noValidate=true;
+form.reportValidity=()=>[...sections[step].querySelectorAll('input')].every(input=>input.reportValidity());
+form.onsubmit=event=>{event.preventDefault();if(step<5)show(step+1);};
+prev.onclick=()=>show(step-1);
+print.onclick=()=>window.print();
+nav.onclick=event=>{if(event.target.dataset.step!==undefined)show(Number(event.target.dataset.step));};
+const send=document.querySelector('#send');
+const status=document.querySelector('#send-status');
+const consent=document.querySelector('#consent');
+const submissionId=crypto.randomUUID();
+send.onclick=async()=>{
+ const name=form.elements.identity.value.trim();
+ if(!name||!consent.checked){
+   status.textContent=!name?'Indiquez votre nom ou un code dans Profil.':'Cochez la case pour autoriser l’envoi.';
+   return;
+ }
+ const answers=[...document.querySelectorAll('#summary dl')].map(list=>({
+   section:list.previousElementSibling.textContent,
+   items:[...list.children].map(row=>[row.firstChild.textContent,row.lastChild.textContent])
+ }));
+ send.disabled=true;
+ prev.disabled=true;
+ nav.inert=true;
+ status.textContent='Envoi en cours…';
+ try{
+   const response=await fetch(api+'/rest/v1/questionnaires',{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,Prefer:'return=minimal'},body:JSON.stringify({id:submissionId,name,answers,consent:true})});
+   if(!response.ok && !(response.status===409 && (await response.json()).code==='23505')) throw new Error();
+   status.textContent='Questionnaire transmis. Vous pouvez imprimer votre récapitulatif.';
+   consent.disabled=true;
+   nav.querySelectorAll('button').forEach(button=>button.disabled=true);
+ }catch{
+   status.textContent='L’envoi a échoué. Vous pouvez réessayer.';
+   send.disabled=false;
+   prev.disabled=false;
+ }finally{
+   nav.inert=false;
+ }
+};
+show(0,false);
+</script>
+</html>
